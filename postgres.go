@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -264,7 +265,16 @@ func (p *Postgres) _query(q *crud.QueryParams, param *crud.QueryParam, columns [
 			query = "(" + query + ")"
 		}
 	} else {
-		values = append(values, param.Value)
+		if param.IsRange() {
+			refValue := reflect.ValueOf(param.Value)
+			if refValue.Kind() == reflect.Slice {
+				for i := 0; i < refValue.Len(); i++ {
+					values = append(values, refValue.Index(i).Interface())
+				}
+			}
+		} else {
+			values = append(values, param.Value)
+		}
 		var key string
 		if param.IsQuotes && !param.IsOR {
 			key = `"` + param.Key + `"`

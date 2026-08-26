@@ -64,14 +64,6 @@ func (f Functions) DeleteRecord(c *ewa.Context, r *crud.CRUD, params *crud.Query
 	return 200, nil, nil
 }
 
-func (f Functions) Audit(action string, c *ewa.Context, r *crud.CRUD) {
-	fmt.Println(action)
-	if c.Identity != nil {
-		fmt.Println(c.Identity.Username)
-	}
-	fmt.Println(r.ModelName)
-}
-
 func (f Functions) Unmarshal(body *crud.Body, contentType string, data []byte) (err error) {
 	switch contentType {
 	case "application/json", "application/json;utf-8":
@@ -89,7 +81,7 @@ func (f Functions) Unmarshal(body *crud.Body, contentType string, data []byte) (
 }
 
 func getCRUD() *crud.CRUD {
-	return crud.New(new(Functions))
+	return crud.New(new(Functions)).SetIQueryParam(&Postgres{})
 }
 
 func getArrayQueryParam(key, dataType string) *crud.QueryParam {
@@ -104,6 +96,24 @@ func getArrayQueryParam(key, dataType string) *crud.QueryParam {
 func TestPattern(t *testing.T) {
 	pg := Postgres{}
 	assertEq(t, pg.Pattern(), `\[(->|->>|>|<|>-|<-|!|<>|array|&&|!array|!&&|~|!~|~\*|!~\*|\+|!\+|%|:|[aA-zZ]+)]$`)
+}
+
+func TestBetween(t *testing.T) {
+	r := getCRUD()
+	q := &crud.QueryParams{}
+	q.ID = crud.QueryFormat(r, "id", "4::int")
+	q.Set("name", crud.QueryFormat(r, "name[:]", "[2024-08-01 00:00:00|2024-08-31 23:59:59]::datetime"))
+	query, values := r.Query(q, r.Columns(r))
+	assertEq(t, query, `"id" = ? and "name" between ? and ?`)
+	from, err := time.Parse(time.DateTime, "2024-08-01 00:00:00")
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := time.Parse(time.DateTime, "2024-08-31 23:59:59")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertArrayEq(t, []any{4, from, to}, values)
 }
 
 func TestCastFormatArrayString(t *testing.T) {
